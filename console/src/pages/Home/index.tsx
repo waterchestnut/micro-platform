@@ -17,6 +17,8 @@ import {
   RightOutlined,
   ArrowUpOutlined,
   ArrowDownOutlined,
+  LockOutlined,
+  LoginOutlined,
 } from '@ant-design/icons'
 import React, {useState, useEffect} from 'react'
 import {registerCatalog, XCard} from '@ant-design/x-card'
@@ -28,9 +30,9 @@ import {getPCWidgets, removeHomeWidget, getShowWidgets, saveHomeWidgets} from '@
 import {request} from '@umijs/max'
 import {getDocHttpUrl, getDefaultLogoUrl} from '@/utils/util'
 import {useFulltextSchedule} from '@/components/Fulltext'
-
 // @ts-ignore
 const gatewayBaseUrl = (typeof API_GATEWAY_BASE !== 'undefined') ? API_GATEWAY_BASE : ''
+import {toLogin} from '@/utils/authority'
 import {Footer} from '@/components'
 
 const {useToken} = theme
@@ -68,6 +70,93 @@ const cardIcons: Record<string, React.ReactNode> = {
   card_affair: <FormOutlined/>,
 }
 
+/**
+ * 未登录引导面板：替代卡片网格区。
+ * 卡片接口需鉴权（游客调用返回 4002 会触发全局"会话超时"弹窗），
+ * 故未登录时不发起任何小卡片请求，以品牌渐变面板引导用户走统一身份认证。
+ */
+const GuestLoginPanel: React.FC = () => {
+  const {token} = theme.useToken()
+  const previews = [
+    {icon: <FileTextOutlined/>, title: '科研动态'},
+    {icon: <TeamOutlined/>, title: '团队协作'},
+    {icon: <ExperimentOutlined/>, title: '学术调研'},
+  ]
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        alignItems: 'flex-start',
+        justifyContent: 'center',
+        paddingTop: 24,
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 680,
+          textAlign: 'center',
+          padding: '48px 32px 40px',
+          borderRadius: 16,
+          border: `1px solid ${token.colorBorderSecondary}`,
+          background: `linear-gradient(160deg, ${token.colorPrimaryBg} 0%, ${token.colorBgContainer} 55%, ${token.colorFillQuaternary} 100%)`,
+          boxShadow: token.boxShadowTertiary,
+        }}
+      >
+        <div
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: '50%',
+            background: `${token.colorPrimary}1a`,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 16,
+          }}
+        >
+          <LockOutlined style={{fontSize: 28, color: token.colorPrimary}}/>
+        </div>
+        <div style={{fontSize: 20, fontWeight: 600, marginBottom: 10}}>登录后开启你的专属工作台</div>
+        <div style={{color: token.colorTextSecondary, lineHeight: 1.9, marginBottom: 28, fontSize: 14}}>
+          工作台卡片为你汇总待办任务、科研动态、学习进度与资源更新
+          <br/>
+          登录统一身份认证后即可加载属于你的内容
+        </div>
+        <Button type='primary' size='large' icon={<LoginOutlined/>} onClick={() => toLogin()}>
+          立即登录
+        </Button>
+        <div style={{marginTop: 14, color: token.colorTextTertiary, fontSize: 13}}>
+          将跳转至统一身份认证页面，登录完成后自动返回本页
+        </div>
+        <Flex justify='center' gap={12} style={{marginTop: 36, opacity: 0.5}}>
+          {previews.map((p) => (
+            <div
+              key={p.title}
+              style={{
+                width: 150,
+                padding: '12px 14px',
+                borderRadius: 10,
+                border: `1px dashed ${token.colorBorder}`,
+                background: token.colorBgContainer,
+                textAlign: 'left',
+              }}
+            >
+              <Flex align='center' gap={6}>
+                <span style={{color: token.colorPrimary}}>{p.icon}</span>
+                <span style={{fontSize: 13}}>{p.title}</span>
+              </Flex>
+              <div style={{marginTop: 10, height: 6, borderRadius: 3, background: token.colorFillSecondary}}/>
+              <div style={{marginTop: 6, height: 6, width: '70%', borderRadius: 3, background: token.colorFillSecondary}}/>
+            </div>
+          ))}
+        </Flex>
+      </div>
+    </div>
+  )
+}
+
 const Index: React.FC = () => {
   const {token} = useToken()
   const {initialState} = useModel('@@initialState')
@@ -79,6 +168,8 @@ const Index: React.FC = () => {
   const [addOpen, setAddOpen] = useState(false)
   const [allWidgets, setAllWidgets] = useState<APPAPI.Widget[]>([])
   const [pickedCodes, setPickedCodes] = useState<string[]>([])
+  /*未登录不调小卡片接口（4002 会触发全局登录弹窗），改渲染登录引导面板*/
+  const isLogin = !!initialState?.currentUser
 
   const loadMockCards = async () => {
     const cardStates: CardState[] = CARD_LIST.map((card) => ({
@@ -143,10 +234,10 @@ const Index: React.FC = () => {
   }
 
   useEffect(() => {
-
+    if (!isLogin) return
     //loadMockCards()
     loadRemoteCards()
-  }, [])
+  }, [isLogin])
 
   /*移除卡片：写用户排布记录（默认卡记 remove），再整体重载*/
   const handleRemoveCard = async (id: string) => {
@@ -270,6 +361,7 @@ const Index: React.FC = () => {
             测试全文调度
           </Button>
         </div>*/}
+        {isLogin ? (
         <div
           style={{
             display: 'grid',
@@ -389,6 +481,9 @@ const Index: React.FC = () => {
             </Flex>
           </div>
         </div>
+        ) : (
+          <GuestLoginPanel/>
+        )}
         <Modal
           title='添加卡片'
           open={addOpen}
