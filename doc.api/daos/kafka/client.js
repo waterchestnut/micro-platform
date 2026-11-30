@@ -116,11 +116,16 @@ export const sendMessage = async (msgsArg, groupIdOrClient, msgsLegacy, clientAr
  * 另一条成为永远无人销毁的"孤儿流"（持有fetch缓冲并重复消费，数天内可达GB级）。
  */
 export const subscribe = async (topics, groupId, callback, client = defaultClient, options = {}) => {
-    const consumer = new Consumer({
-        ...client,
-        groupId,
-        deserializers: stringDeserializers
-    })
+    let consumer = makeConsumer()
+    const lifecycle = { close: () => consumer.close() }   // 晚绑定：信号/异常处理始终 close 到"当前" consumer
+    function makeConsumer() {
+        return new Consumer({ ...client, groupId, deserializers: stringDeserializers })
+    }
+    let rebuilding = false
+    let streamRecreatesForCommit = 0
+    let rebuildCount = 0
+    const COMMIT_ESCALATE = parseInt(process.env.KAFKA_COMMIT_RECREATE_ESCALATE || '3', 10)
+    const MAX_REBUILD = parseInt(process.env.KAFKA_MAX_CONSUMER_REBUILD || '2', 10)
 
     /**
      * 停机排空控制器：`Consumer#close()` 实测只 leave group + 关连接，**不等在途 callback**，
@@ -137,7 +142,7 @@ export const subscribe = async (topics, groupId, callback, client = defaultClien
     let membershipCheckTimer = null
     let memberLostStreak = 0
 
-    registerErrorHandler(consumer, {
+    registerErrorHandler(lifecycle, {
         /**
          * @description 收到信号后的排空动作（在 close 之前跑）
          * @param {String} signal 信号名
@@ -178,30 +183,7 @@ export const subscribe = async (topics, groupId, callback, client = defaultClien
         },
     })
 
-    consumer.on('error', err => {
-        // 库在心跳rejoin失败时会上抛'error'，无监听会变成未处理事件（proposals/kafka-client-stream-leak）
-        logger.error('Kafka consumer error:' + err)
-        // 失组看门狗·事件路（kafka-membership-watchdog）：rejoin 放弃上抛的 error 即僵尸前兆——非停机即重建入组，
-        // 不再只记日志干等 commit 看门狗（低峰无消息时永远等不到）。scheduleRecreate 幂等，退避环防 churn。
-        if (!stopping && !drain.draining) scheduleRecreate()
-    })
-    // 失组看门狗·心跳错误路（补 231ab3f 未接的 consumer:heartbeat:error，kafka-membership-watchdog §方案1）：
-    // broker 剔成员后心跳失败多以本事件反馈而非通用 error；非停机即重建入组。scheduleRecreate 幂等+退避环，rebalance 抖动去重不致 churn。
-    consumer.on('consumer:heartbeat:error', () => {
-        logger.warn('Kafka consumer heartbeat error（疑似掉组），触发重建入组')
-        if (!stopping && !drain.draining) scheduleRecreate()
-    })
-    consumer.once('client:close', () => {
-        stopping = true
-        if (recreateTimer) {
-            clearTimeout(recreateTimer)
-            recreateTimer = null
-        }
-        if (membershipCheckTimer) {
-            clearInterval(membershipCheckTimer)
-            membershipCheckTimer = null
-        }
-    })
+    attachConsumerHandlers()
     const withTimeout = (promise, ms) => {
         let timer = null
         return Promise.race([
@@ -290,6 +272,8 @@ export const subscribe = async (topics, groupId, callback, client = defaultClien
                             if (typeof message.commit === 'function') {
                                 await withTimeout(message.commit(), 5000)
                                 commitFailures = 0
+                                streamRecreatesForCommit = 0
+                                rebuildCount = 0
                             }
                         } catch (e) {
                             logger.error('Kafka commit failed:' + e)
@@ -297,8 +281,13 @@ export const subscribe = async (topics, groupId, callback, client = defaultClien
                             // 心跳rejoin失败后库不会再自愈，这里强制重建流触发重新入组（proposals/kafka-client-stream-leak）
                             if (++commitFailures >= 3) {
                                 commitFailures = 0
-                                logger.warn('Kafka commit连续失败，疑似丢失组成员身份，强制重建流以重新入组')
-                                scheduleRecreate()
+                                if (++streamRecreatesForCommit >= COMMIT_ESCALATE) {
+                                    logger.warn('Kafka commit 连续超时且重建流仍未恢复（疑 coordinator/连接 wedge）→ 升级重建 Consumer')
+                                    rebuildConsumer()
+                                } else {
+                                    logger.warn('Kafka commit连续失败，疑似丢失组成员身份，强制重建流以重新入组')
+                                    scheduleRecreate()
+                                }
                             }
                         }
                         /**
@@ -369,19 +358,49 @@ export const subscribe = async (topics, groupId, callback, client = defaultClien
     }, parseInt(process.env.KAFKA_MEMBERSHIP_CHECK_MS || '60000', 10))
     membershipCheckTimer.unref?.()
 
-    consumer.on('consumer:group:rebalance', () => {
-        logger.warn('Kafka rebalance in progress')
-    })
 
-    consumer.on('consumer:group:join', () => {
-        // 当前流健在就不重建（库内部会随rebalance刷新分配）；重建本身是竞态/重复消费窗口，
-        // 只有流已丢失/已销毁时才补建（proposals/kafka-client-stream-leak）
-        if (stopping || (activeStream && !activeStream.destroyed)) return
-        logger.info('Kafka rebalance completed, no active stream, creating new stream')
-        createStream().catch(err => logger.error('Failed to create stream after rebalance:' + err))
-    })
-
-    return consumer
+    function attachConsumerHandlers() {
+        consumer.on('error', err => {
+            logger.error('Kafka consumer error:' + err)
+            if (!stopping && !rebuilding && !drain.draining) scheduleRecreate()
+        })
+        consumer.on('consumer:heartbeat:error', () => {
+            logger.warn('Kafka consumer heartbeat error（疑似掉组），触发重建入组')
+            if (!stopping && !rebuilding && !drain.draining) scheduleRecreate()
+        })
+        consumer.once('client:close', () => {
+            if (rebuilding) return // 主动重建旧 consumer 触发的 close：不是真停机，不置 stopping、不清 timer
+            stopping = true
+            if (recreateTimer) { clearTimeout(recreateTimer); recreateTimer = null }
+            if (membershipCheckTimer) { clearInterval(membershipCheckTimer); membershipCheckTimer = null }
+        })
+        consumer.on('consumer:group:rebalance', () => { logger.warn('Kafka rebalance in progress') })
+        consumer.on('consumer:group:join', () => {
+            if (stopping || (activeStream && !activeStream.destroyed)) return
+            logger.info('Kafka rebalance completed, no active stream, creating new stream')
+            createStream().catch(err => logger.error('Failed to create stream after rebalance:' + err))
+        })
+    }
+    function rebuildConsumer() {
+        if (stopping || drain.draining) return
+        rebuildCount++
+        if (rebuildCount > MAX_REBUILD) {
+            logger.error('失组看门狗：Consumer 重建 ' + rebuildCount + ' 次仍无法恢复 commit（coordinator/连接持续 wedge），退出进程交编排重启换新连接')
+            process.exit(1)
+        }
+        logger.warn('失组看门狗升级：重建 Consumer 以换新连接（第 ' + rebuildCount + ' 次，上限 ' + MAX_REBUILD + '）')
+        rebuilding = true
+        if (activeStream && !activeStream.destroyed) { try { activeStream.destroy() } catch (e) {} }
+        activeStream = null
+        const old = consumer
+        try { const c = old.close(true); if (c && typeof c.catch === 'function') c.catch(() => {}) } catch (e) {}
+        consumer = makeConsumer()
+        attachConsumerHandlers()
+        commitFailures = 0; streamRecreatesForCommit = 0; memberLostStreak = 0; creating = null; recreateDelay = 3000
+        rebuilding = false
+        scheduleRecreate()
+    }
+    return lifecycle
 }
 
 /**
