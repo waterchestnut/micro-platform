@@ -159,6 +159,8 @@ headScripts: [
     LLM_API_BASE='${process.env.LLM_API_BASE || 'http://localhost:12008'}';
     /*API网关基地址（底座默认同源，部署可覆盖）*/
     API_GATEWAY_BASE='${process.env.API_GATEWAY_BASE || ''}';
+    /*应用弹层分类页签（部署期可配：逗号分隔"标签键:名称"，如 literature:文献服务；空或无法解析=仅"全部应用"）*/
+    APPS_POP_TABS='${process.env.APPS_POP_TABS || ''}';
     /*资源服务接口地址*/
     RESOURCE_API_BASE='${process.env.RESOURCE_API_BASE || 'http://localhost:12007'}';
     `, type: 'text/javascript'

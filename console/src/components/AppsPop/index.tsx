@@ -12,6 +12,24 @@ import type {APPAPI} from '@/services/app/typings'
 
 const {Text} = Typography
 
+/**
+ * 部署期可配的分类页签（config.ts headScripts 注入全局 APPS_POP_TABS）。
+ * 值格式：逗号分隔“标签键:显示名”，如 literature:文献服务,teaching:教学服务。
+ * 空值或非法段（含未替换的构建期占位串）整段忽略，即默认只保留“全部应用”。
+ */
+// @ts-ignore
+const APPS_POP_TABS_RAW = typeof APPS_POP_TABS !== 'undefined' ? String(APPS_POP_TABS) : ''
+const POP_TAB_OPTIONS = [{label: '全部应用', value: 'all'}].concat(
+  APPS_POP_TABS_RAW
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^[A-Za-z0-9_-]+:.+$/.test(s))
+    .map((s) => {
+      const i = s.indexOf(':')
+      return {label: s.slice(i + 1).trim(), value: s.slice(0, i).trim()}
+    }),
+)
+
 export type AppsPopProps = {
   style?: React.CSSProperties | undefined;
 }
@@ -94,12 +112,7 @@ const AppsPop: React.FC<AppsPopProps> = (props) => {
           <Segmented
             value={filterCategory}
             onChange={(val) => setFilterCategory(val as string)}
-            options={[
-              {label: '全部应用', value: 'all'},
-              {label: '文献服务', value: 'literature'},
-              {label: '教学服务', value: 'teaching'},
-              {label: '工具箱', value: 'tools'}
-            ]}/>
+            options={POP_TAB_OPTIONS}/>
           <Input
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
