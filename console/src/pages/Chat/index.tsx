@@ -324,61 +324,129 @@ const Index: React.FC = () => {
     }
   }, [])
 
-  const reloadMessageList = async (conversationCode: string) => {
-    let list = (await getMessageList(1, 20, {conversationCode})).rows || []
-    let msgList: React.SetStateAction<MessageInfo<CommonChatMessage>[]> = []
-    list.forEach((_: any) => {
-      msgList.unshift({
-        message: {
-          role: 'ai',
-          /**
-           * 原先是 `${_.answer}`：answer 缺失的行会渲染出字面量 "undefined"（本轮没有正文时就是这个形状，
-           * 而"没有正文"恰恰是 EmptyRoundNotice 要解释的那一类，不能先被字符串模板糊掉）。
-           */
-          content: _.answer ?? '',
-          messageCode: _.messageCode,
-          attachments: _.answerAttachments,
-          answerFeedback: _.answerFeedback,
-          answerReasoning: _.answerReasoning,
-          // 协议 3 展示视图（message/list 的 process/progress）→ 历史回放同样带过程面板与分段
-          fromCache: !!_.answerFromCache,
-          process: _.process,
-          sources: _.process?.sources || [],
-          toolCalls: (_.process?.toolCalls || []).map((t: any) => ({...t, status: 'done'})),
-          /** 历史行的段：库里的 `process.segments` 是权威副本，形状在这里归一，组件只消费 */
-          segments: fromHistorySegments(_.process?.segments),
-          streamState: _.progress === 'abort' ? 'aborted' : _.progress === 'error' ? 'error' : 'done',
-          /**
-           * `error` 两种进度都要带：`abandoned:` 前缀是判断"这轮是被服务重启打断的"唯一凭据，
-           * 只给 error 行的话，回填行的空正文就只能显示成"内容不完整"那种含糊话。
-           */
-          errorText: _.progress === 'error' || _.progress === 'abort' ? _.error : undefined,
-        },
-        id: `${_.messageCode}-answer`,
-        status: 'success',
-        extraInfo: {},
-      })
-      let queryContent = _.inputs || []
-      queryContent.push({type: 'text', text: _.query})
-      msgList.unshift({
-        message: {
-          role: 'my',
-          content: queryContent,
-          messageCode: _.messageCode,
-          attachments: _.attachments,
-        },
-        id: `${_.messageCode}-query`,
-        status: 'success',
-        extraInfo: {},
-      })
-    })
+  /**
+   * 历史消息分页（mirror mother 母本 Chat 同名改动）：`/core/message/list` 默认 insertTime:-1，
+   * 一页只给最新 20 条——旧版把这一窗当全部，长会话更早历史不可达。
+   * 游标用 beforeInsertTime（llm.api messageDac 现成支持），不用 pageIndex：新轮插入会致页码漂移/重复。
+   */
+  const HISTORY_PAGE_SIZE = 20
+  const olderPagingRef = useRef<Record<string, {cursor?: string, hasMore: boolean, loading?: boolean}>>({})
+  const [olderUi, setOlderUi] = useState<{hasMore: boolean, atTop: boolean, loading: boolean}>({hasMore: false, atTop: false, loading: false})
 
+  /** 档案行（接口回序=新→旧）→ 该轮 [问,答] 两条气泡；整窗 map 后 reverse 得 旧→新 */
+  const historyEntriesOfRow = (_: any): MessageInfo<CommonChatMessage>[] => {
+    const answerEntry = {
+      message: {
+        role: 'ai',
+        /**
+         * 原先是 `${_.answer}`：answer 缺失的行会渲染出字面量 "undefined"（本轮没有正文时就是这个形状，
+         * 而"没有正文"恰恰是 EmptyRoundNotice 要解释的那一类，不能先被字符串模板糊掉）。
+         */
+        content: _.answer ?? '',
+        messageCode: _.messageCode,
+        attachments: _.answerAttachments,
+        answerFeedback: _.answerFeedback,
+        answerReasoning: _.answerReasoning,
+        // 协议 3 展示视图（message/list 的 process/progress）→ 历史回放同样带过程面板与分段
+        fromCache: !!_.answerFromCache,
+        process: _.process,
+        sources: _.process?.sources || [],
+        toolCalls: (_.process?.toolCalls || []).map((t: any) => ({...t, status: 'done'})),
+        /** 历史行的段：库里的 `process.segments` 是权威副本，形状在这里归一，组件只消费 */
+        segments: fromHistorySegments(_.process?.segments),
+        streamState: _.progress === 'abort' ? 'aborted' : _.progress === 'error' ? 'error' : 'done',
+        /**
+         * `error` 两种进度都要带：`abandoned:` 前缀是判断"这轮是被服务重启打断的"唯一凭据，
+         * 只给 error 行的话，回填行的空正文就只能显示成"内容不完整"那种含糊话。
+         */
+        errorText: _.progress === 'error' || _.progress === 'abort' ? _.error : undefined,
+      },
+      id: `${_.messageCode}-answer`,
+      status: 'success',
+      extraInfo: {},
+    }
+    /*不要污染接口返回的对象，展开成副本再追加文本片段（对齐母本：旧版 push 就地改写 _.inputs）*/
+    const queryContent = [...(_.inputs || []), {type: 'text', text: _.query}]
+    const queryEntry = {
+      message: {
+        role: 'my',
+        content: queryContent,
+        messageCode: _.messageCode,
+        attachments: _.attachments,
+      },
+      id: `${_.messageCode}-query`,
+      status: 'success',
+      extraInfo: {},
+    }
+    return [queryEntry as any, answerEntry as any]
+  }
+  const rowsToHistoryEntries = (rows: any[]) => rows.map(historyEntriesOfRow).reverse().flat()
+
+  const reloadMessageList = async (conversationCode: string) => {
+    const rows = (await getMessageList(1, HISTORY_PAGE_SIZE, {conversationCode})).rows || []
+    const msgList = rowsToHistoryEntries(rows)
+    /** 满窗=20 视为可能还有更早历史；游标=本窗最老一行时间 */
+    olderPagingRef.current[conversationCode] = {
+      cursor: rows.length ? rows[rows.length - 1]?.insertTime : undefined,
+      hasMore: rows.length === HISTORY_PAGE_SIZE,
+    }
     setMessageHistory((prev) => ({
       ...prev,
       [conversationCode]: msgList,
     }))
     return msgList
   }
+
+  /** 到顶加载更早一页：游标 beforeInsertTime 取 20 条，prepend 到当前视图与缓存；防串会话误写 */
+  const loadOlderMessages = async () => {
+    const key = activeConvRef.current
+    const st = key ? olderPagingRef.current[key] : undefined
+    if (!key || !st?.hasMore || !st.cursor || st.loading) return
+    st.loading = true
+    setOlderUi((p) => ({...p, loading: true}))
+    try {
+      const rows = (await getMessageList(1, HISTORY_PAGE_SIZE, {conversationCode: key, beforeInsertTime: st.cursor})).rows || []
+      const entries = rowsToHistoryEntries(rows)
+      st.cursor = rows.length ? (rows[rows.length - 1]?.insertTime ?? st.cursor) : undefined
+      st.hasMore = rows.length === HISTORY_PAGE_SIZE && !!st.cursor
+      setMessageHistory((prev) => ({...prev, [key]: [...entries, ...(prev[key] || [])]}))
+      if (activeConvRef.current === key && entries.length) {
+        /** 记录 prepend 前视口位置，加载后补偿滚动高度——用户停在顶部读老消息，不许跳底 */
+        const el = listRef.current?.scrollBoxNativeElement as HTMLDivElement | undefined
+        const beforeH = el?.scrollHeight ?? 0
+        const beforeT = el?.scrollTop ?? 0
+        setMessages((prev: MessageInfo<CommonChatMessage>[]) => [...entries, ...prev])
+        requestAnimationFrame(() => {
+          const el2 = listRef.current?.scrollBoxNativeElement as HTMLDivElement | undefined
+          if (el2) el2.scrollTop = beforeT + (el2.scrollHeight - beforeH)
+        })
+      }
+    } catch {
+      /** 拉取失败不吞 hasMore：留在原地可重试（网络恢复后到顶即再触发） */
+    } finally {
+      st.loading = false
+      setOlderUi({hasMore: st.hasMore, atTop: true, loading: false})
+    }
+  }
+
+  /** 切会话后绑定滚动监听：到顶(≤48px)自动加载更早；短内容不满一屏时 atTop=true 出按钮兜底 */
+  useEffect(() => {
+    const st0 = olderPagingRef.current[activeConv]
+    const el = listRef.current?.scrollBoxNativeElement as HTMLDivElement | undefined
+    setOlderUi({hasMore: !!st0?.hasMore, atTop: el ? el.scrollTop <= 48 : true, loading: false})
+    if (!el) return
+    const onScroll = () => {
+      const atTop = el.scrollTop <= 48
+      setOlderUi((p) => {
+        if (p.atTop !== atTop) return {...p, atTop}
+        return p
+      })
+      const st = olderPagingRef.current[activeConv]
+      if (atTop && st?.hasMore && !st.loading) loadOlderMessages()
+    }
+    el.addEventListener('scroll', onScroll)
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [activeConv])
 
   const getDefaultMessages = (conversationKey: string) => {
     let messages = messageHistory[conversationKey] || []
@@ -1078,6 +1146,14 @@ const Index: React.FC = () => {
             onStop={runStatus.canStop ? () => { isRequesting && abort() } : undefined}
           />
           <div className={styles.messageList}>
+            {(olderUi.hasMore || olderUi.loading) && (
+              <div
+                style={{textAlign: 'center', padding: '6px 0', fontSize: 12, color: '#888', cursor: olderUi.loading ? 'default' : 'pointer'}}
+                onClick={() => {!olderUi.loading && loadOlderMessages()}}
+              >
+                {olderUi.loading ? '加载更早消息…' : olderUi.atTop ? '↑ 点击加载更早消息' : '查看更早消息'}
+              </div>
+            )}
             <Bubble.List
               ref={listRef}
               items={items}
