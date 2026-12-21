@@ -21,6 +21,12 @@ export default [
     layout: false,
   },
   {
+    name: 'carsi-bind',
+    path: '/user/carsi-bind',
+    component: './User/CarsiBind',
+    layout: false,
+  },
+  {
     name: 'register',
     path: '/user/register',
     component: './User/Register',

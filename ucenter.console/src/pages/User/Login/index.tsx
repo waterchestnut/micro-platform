@@ -31,7 +31,7 @@ import {ResponseStructure} from '@/services/request' // 按要求保留
 import {setCookie} from '@/utils/cookie'
 import WechatLoginModal from './WechatLoginModal'
 import {getWechatConfig} from '@/services/ucenter/wechatAuth'
-import {getCarsiConfig} from '@/services/ucenter/carsiAuth'
+import {getCarsiConfig, getCarsiLoginUrl} from '@/services/ucenter/carsiAuth'
 
 interface LoginResult {
   status?: string;
@@ -213,7 +213,7 @@ const Login: React.FC = () => {
     const left = (screen.width - w) / 2
     const top = (screen.height - h) / 2
     // @ts-ignore
-    const loginUrl = UCENTER_API_BASE + '/public-bin/carsi/login'
+    const loginUrl = getCarsiLoginUrl()
     const popup = window.open(loginUrl, 'carsiLogin', `width=${w},height=${h},left=${left},top=${top}`)
     if (!popup) {
       message.warning(intl.formatMessage({id:'pages.login.carsi.popupBlocked',defaultMessage:'请允许浏览器弹窗后重试'}))
