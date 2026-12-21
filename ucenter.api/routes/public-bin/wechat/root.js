@@ -113,7 +113,7 @@ export default async function (fastify, opts) {
             }
         }
     }, async function (request, reply) {
-        const enabled = !!(config.wechat.appId && config.wechat.appSecret)
+        const enabled = !!(config.wechat.appId && config.wechat.appSecret) && (config.wechat.loginEnabled ?? true)
         const maskedAppId = config.wechat.appId ? config.wechat.appId.substring(0, 6) + '****' : ''
         return {code: 0, data: {enabled, appId: maskedAppId, allowRegister: config.allowRegister}}
     })

@@ -9,11 +9,11 @@ import BaseDac from './BaseDac.js'
 
 export class CarsiUserDac extends BaseDac {
     constructor(Model) {
-        super(Model, 'eppn')
+        super(Model, 'uid')
     }
 
-    async getByEppn(eppn) {
-        return this.getOneByFilter({eppn})
+    async getByUid(uid) {
+        return this.getOneByFilter({uid})
     }
 
     async getByUserCode(userCode) {

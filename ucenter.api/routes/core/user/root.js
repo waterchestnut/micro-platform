@@ -7,6 +7,7 @@ import {getUserPrivs} from '../../../services/core/userInfo.js'
 import * as smsLoginService from '../../../services/sms/smsLogin.js'
 import * as emailLoginService from '../../../services/email/emailLogin.js'
 import * as wechatService from '../../../services/wechat/wechatLogin.js'
+import * as carsiService from '../../../services/carsi/carsiLogin.js'
 
 export default async function (fastify, opts) {
     const userSchema = {$ref: 'fullParamModels#/properties/UserInfo'}
@@ -202,6 +203,89 @@ export default async function (fastify, opts) {
         return await wechatService.getWechatAuthUrl(request.userInfo.userCode)
     })
 
+
+    fastify.get('/cur/carsi/bind-status', {
+        schema: {
+            description: '查询当前用户CARSI绑定状态（含本校教务ID）',
+            summary: 'CARSI绑定状态',
+            tags: ['user'],
+            response: {
+                default: {
+                    ...getResSwaggerSchema({
+                        type: 'object',
+                        properties: {
+                            bound: {type: 'boolean', description: '是否已绑定'},
+                            uid: {type: 'string', description: 'CARSI持久化用户标识'},
+                            idpDomain: {type: 'string', description: '所属学校域名'},
+                            schoolUserId: {type: 'string', description: '本校教务用户ID'},
+                            bindBy: {type: 'string', description: '绑定方式: edu-auto/manual'}
+                        }
+                    })
+                }
+            }
+        }
+    }, async function (request, reply) {
+        if (!request.userInfo) {
+            return {...retSchema.FAIL_TOKEN_NO_REDIRECT}
+        }
+        return await carsiService.getCarsiBindStatus(request.userInfo.userCode)
+    })
+
+    fastify.post('/cur/carsi/bind', {
+        schema: {
+            description: '绑定CARSI身份（pendingToken 由联盟分发首登签发；schoolUserId 缺省自动取教务对接记录）',
+            summary: '绑定CARSI身份',
+            body: {
+                type: 'object',
+                properties: {
+                    pendingToken: {type: 'string', description: '首登待绑定票据'},
+                    schoolUserId: {type: 'string', description: '学号/职工号（可空，教务登录后自动带出）'},
+                    overwrite: {type: 'boolean', description: '已绑其他账号时是否换绑到当前账号（需前端二次确认）'}
+                },
+                required: ['pendingToken']
+            },
+            tags: ['user'],
+            response: {
+                default: {
+                    ...getResSwaggerSchema({
+                        type: 'object',
+                        properties: {
+                            uid: {type: 'string', description: 'CARSI持久化用户标识'},
+                            schoolUserId: {type: 'string', description: '已绑定的本校教务ID'},
+                            bindBy: {type: 'string', description: '绑定方式'},
+                            redirect: {type: 'string', description: '发起时携带的回跳地址'}
+                        }
+                    })
+                }
+            }
+        }
+    }, async function (request, reply) {
+        if (!request.userInfo) {
+            return {...retSchema.FAIL_TOKEN_NO_REDIRECT}
+        }
+        return await carsiService.bindCarsiIdentity(request.userInfo,
+            request.reqParams.pendingToken, request.reqParams.schoolUserId, !!request.reqParams.overwrite)
+    })
+
+    fastify.post('/cur/carsi/unbind', {
+        schema: {
+            description: '解绑当前账号的CARSI身份（无其他登录途径时默认拒绝，force强制）',
+            summary: '解绑CARSI身份',
+            body: {
+                type: 'object',
+                properties: {
+                    force: {type: 'boolean', description: '忽略失联校验强制解绑'}
+                }
+            },
+            tags: ['user'],
+            response: {default: {...getResSwaggerSchema()}}
+        }
+    }, async function (request, reply) {
+        if (!request.userInfo) {
+            return {...retSchema.FAIL_TOKEN_NO_REDIRECT}
+        }
+        return await carsiService.unbindCarsiIdentity(request.userInfo, !!request.reqParams.force)
+    })
     fastify.post('/cur/wechat/unbind', {
         schema: {
             description: '解除当前用户的微信绑定',

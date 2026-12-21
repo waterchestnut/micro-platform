@@ -184,6 +184,9 @@ export default {
     allowRegister: process.env['ALLOW_REGISTER'] !== 'false',
     /** 微信开放平台扫码登录配置 */
     wechat: {
+        /** 微信扫码登录开关(兼容式)：未设置=旧行为(凭据齐备即启用)；显式 true/false 强制 */
+        loginEnabled: process.env['wechat_login_enabled'] === 'true' ? true
+            : (process.env['wechat_login_enabled'] === 'false' ? false : undefined),
         /** 微信开放平台 AppID */
         appId: process.env['WECHAT_APP_ID'] || '',
         /** 微信开放平台 AppSecret */
@@ -202,21 +205,28 @@ export default {
     },
     /** CARSI 教育联邦认证 OAuth2 配置 */
     carsi: {
-        /** OAuth授权端点 */
-        authorizeUrl: process.env['CARSI_AUTHORIZE_URL'] || '',
-        /** OAuth令牌端点 */
-        tokenUrl: process.env['CARSI_TOKEN_URL'] || '',
-        /** OAuth用户信息端点 */
-        userinfoUrl: process.env['CARSI_USERINFO_URL'] || '',
-        /** 客户端标识 */
-        clientId: process.env['CARSI_CLIENT_ID'] || '',
-        /** 客户端密钥 */
-        clientSecret: process.env['CARSI_CLIENT_SECRET'] || '',
-        /** OAuth回调地址 */
-        redirectUri: process.env['CARSI_REDIRECT_URI'] || '',
-        /** OAuth授权范围 */
-        scope: process.env['CARSI_SCOPE'] || 'openid profile email',
-        /** 登录状态缓存时间，单位：秒 */
-        stateExpiresTime: 600,
+        /** CARSI SP+OAuth 网关端点(默认空, 部署 env 注入; 口径见 xxzx.ucenter.api docs) */
+        authorizeUrl: process.env['carsi_authorize_url'] || '',
+        tokenUrl: process.env['carsi_token_url'] || '',
+        resourceUrl: process.env['carsi_resource_url'] || process.env['carsi_userinfo_url'] || '',
+        /** 客户端标识：≤20字符英文，会拼进线上域名 sp-{clientId}.carsi.edu.cn */
+        clientId: process.env['carsi_client_id'] || '',
+        clientSecret: process.env['carsi_client_secret'] || '',
+        redirectUri: process.env['carsi_redirect_uri'] || '',
+        /** 属性解密私钥：内联 PEM 优先，其次文件(相对 ucenter.api 根) */
+        privateKey: process.env['carsi_private_key'] || '',
+        privateKeyFile: process.env['carsi_private_key_file'] || 'conf/carsi_private_key.pem',
+        /** resource_id 允许直接 302 的域名白名单 */
+        resourceAllowHosts: (process.env['carsi_resource_allow_hosts'] || '')
+            .split(',').map(s => s.trim()).filter(Boolean),
+        /** 首登自动建号开关：未设置回落全局 allow_register */
+        allowRegister: process.env['carsi_allow_register'] === 'true' ? true
+            : (process.env['carsi_allow_register'] === 'false' ? false : undefined),
+        /** 绑定页(换绑/主动绑定跳转的 console 完整 URL) */
+        bindPage: process.env['carsi_bindPage'] || '',
+        /** 待绑定票据有效期(秒) */
+        pendingExpiresTime: parseInt(process.env['carsi_pendingExpiresTime'] || 600),
+        stateExpiresTime: parseInt(process.env['carsi_stateExpiresTime'] || 600),
+        httpTimeoutMs: parseInt(process.env['carsi_http_timeout_ms'] || 10000),
     },
 }

@@ -76,4 +76,7 @@ export default {
     'FAIL_CARSI_PARAM_MISS': {code: 8002, msg: 'CARSI请求参数不全'},
     'FAIL_CARSI_LOGIN_FAILED': {code: 8003, msg: 'CARSI登录失败'},
     'FAIL_CARSI_SERVER_ERROR': {code: 8004, msg: 'CARSI服务异常'},
+    'FAIL_CARSI_TOKEN_FAILED': {code: 8005, msg: 'CARSI授权令牌获取失败'},
+    'FAIL_CARSI_RESOURCE_FAILED': {code: 8006, msg: 'CARSI用户信息获取失败'},
+    'FAIL_CARSI_KEY_MISS': {code: 8007, msg: 'CARSI解密私钥未配置'},
 }
