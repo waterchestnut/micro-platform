@@ -6,6 +6,7 @@
 
 import * as carsiService from '../../../services/carsi/carsiLogin.js'
 import {getResSwaggerSchema} from '../../../daos/swaggerSchema/responseHandler.js'
+import {cookieOpts} from '../../client-proxy/oauth.js'
 
 const config = ucenter.config
 
@@ -49,8 +50,8 @@ export default async function (fastify, opts) {
         if (result.code === 0 && !result.data?.status) {
             const userInfo = result.data
             reply
-                .setCookie('param-accessToken', userInfo.accessToken, {path: '/'})
-                .setCookie('param-refreshToken', userInfo.refreshToken || '', {path: '/'})
+                .setCookie('param-accessToken', userInfo.accessToken, cookieOpts(request))
+                .setCookie('param-refreshToken', userInfo.refreshToken || '', cookieOpts(request))
                 .type('text/html')
                 .send('<html><body style="text-align:center;padding-top:60px;font-family:sans-serif"><p style="font-size:18px">登录成功</p><script>if(window.opener){window.opener.postMessage({type:"carsiLogin",success:true,carsiRole:"' + (userInfo.carsiRole || '') + '"},"*")}setTimeout(function(){window.close()},800)</script></body></html>')
             return

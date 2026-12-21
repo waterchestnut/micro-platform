@@ -18,7 +18,7 @@ function deriveCookieDomain(request) {
     if (parts.length < 3 || !/^[a-zA-Z]{2,}$/.test(parts[parts.length - 1])) return ''
     return '.' + parts.slice(-2).join('.')
 }
-const cookieOpts = (request) => {
+export const cookieOpts = (request) => {
     const domain = deriveCookieDomain(request)
     return domain ? {domain, path: '/'} : {path: '/'}
 }
