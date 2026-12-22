@@ -1,3 +1,4 @@
+export { antd } from './antd'
 import {AvatarDropdown, AvatarName, Footer} from '@/components'
 import '@/utils/wujieLocaleSync'
 import {getRuntimeBranding} from '@/utils/runtimeBranding'

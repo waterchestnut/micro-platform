@@ -1,3 +1,4 @@
+export { antd } from './antd'
 import {Footer, AvatarDropdown, AvatarName} from '@/components'
 import {SelectLang} from '@/components/RightContent'
 import '@/utils/wujieLocaleSync'
