@@ -9,3 +9,15 @@
   --brand-selected-text: #1C6349;
   --brand-primary-rgb: 45, 138, 101;
 }
+
+/* 顶栏溢出弹层（"..."）hover/选中随主题（antd v5 :where 低特异性，类选择器即可覆盖） */
+.ant-menu-submenu-popup .ant-menu-item:hover,
+.ant-menu-submenu-popup .ant-menu-item-active {
+  background-color: var(--brand-selected);
+  color: var(--brand-selected-text);
+}
+.ant-menu-submenu-popup .ant-menu-item-selected {
+  background-color: var(--brand-selected);
+  color: var(--brand-selected-text);
+  font-weight: 600;
+}
