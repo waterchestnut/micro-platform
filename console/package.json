@@ -56,7 +56,7 @@
     "@umijs/openapi": "^1.14.1",
     "@umijs/route-utils": "^4.0.3",
     "ahooks": "^3.9.6",
-    "antd": "^6.6.8",
+    "antd": "6.7.0",
     "antd-style": "^4.1.0",
     "classnames": "^2.5.1",
     "dayjs": "^1.11.20",
