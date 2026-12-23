@@ -28,7 +28,7 @@ import {emailPattern} from '@/utils/validator'
 import {getCaptcha} from '@/services/ucenter/captcha'
 import {errorMessage, successMessage} from '@/utils/msg'
 import {ResponseStructure} from '@/services/request' // 按要求保留
-import {setCookie} from '@/utils/cookie'
+import {setSharedAuthCookie, clearHostOnlyAuthCookies} from '@/utils/cookie'
 import WechatLoginModal from './WechatLoginModal'
 import {getWechatConfig} from '@/services/ucenter/wechatAuth'
 import {getCarsiConfig, getCarsiLoginUrl} from '@/services/ucenter/carsiAuth'
@@ -144,7 +144,7 @@ const Login: React.FC = () => {
           defaultMessage: '登录成功！',
         })
         successMessage(defaultLoginSuccessMessage)
-        setCookie('param-accessToken', res.data.accessToken) // 假设返回结构中有 accessToken
+        setSharedAuthCookie('param-accessToken', res.data.accessToken) // 假设返回结构中有 accessToken
         await syncSharedLoginCookies(res.data.accessToken, res.data.refreshToken)
 
         // 刷新状态的逻辑保持不变
@@ -197,9 +197,9 @@ const Login: React.FC = () => {
 
   const handleWechatSuccess = async (accessToken: string, refreshToken: string) => {
     setWechatModalOpen(false)
-    setCookie('param-accessToken', accessToken)
+    setSharedAuthCookie('param-accessToken', accessToken)
     if (refreshToken) {
-      setCookie('param-refreshToken', refreshToken)
+      setSharedAuthCookie('param-refreshToken', refreshToken)
     }
     successMessage(intl.formatMessage({id:'pages.login.wechat.success',defaultMessage:'微信登录成功！'}))
     await syncSharedLoginCookies(accessToken, refreshToken)
@@ -234,6 +234,7 @@ const Login: React.FC = () => {
         cleanup()
         if (e.data.success) {
           successMessage(intl.formatMessage({id:'pages.login.carsi.success',defaultMessage:'CARSI登录成功'}))
+          clearHostOnlyAuthCookies()
           const urlParams = new URL(window.location.href).searchParams
           // @ts-ignore
           location.href = urlParams.get('retUrl') || PLATFORM_BASE || '/'
@@ -253,6 +254,7 @@ const Login: React.FC = () => {
     const checkClosed = setInterval(() => {
       if (popup.closed) {
         cleanup()
+        clearHostOnlyAuthCookies()
         const urlParams = new URL(window.location.href).searchParams
         // @ts-ignore
         location.href = urlParams.get('retUrl') || PLATFORM_BASE || '/'

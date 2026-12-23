@@ -1,7 +1,7 @@
 import {base64Decode, base64Encode} from "@/utils/util";
 import {delCache, getCache, setCache} from "@/utils/cache";
 import _ from "lodash";
-import {getCookie, setCookie} from "@/utils/cookie";
+import {getCookie, clearHostOnlyAuthCookies} from "@/utils/cookie";
 import {getEmbeddedProps, isEmbedded} from "@/utils/embed";
 
 const userCacheKey = 'uc';
@@ -101,7 +101,7 @@ export function toLogin() {
   }
 
   fetch('/client-proxy/oauth/sign-out', {method: 'GET', credentials: 'include', keepalive: true}).catch(() => {});
-  setCookie('param-accessToken', '', -1, '');
+  clearHostOnlyAuthCookies();
   clearSharedAuthCookies();
   delCache(userCacheKey);
   window.location.href =
