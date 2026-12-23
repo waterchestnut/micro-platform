@@ -351,12 +351,16 @@ const ProcessPanel = ({process, toolCalls, sources, fromCache, segments, toolRes
       content: (
         <Sources
           inline={false}
-          items={finalSources.map((s, i) => ({
-            key: s.resCode || i + 1,
-            title: s.title,
-            url: s.url || undefined,
-            description: s.resCode ? `资源标识 ${s.resCode}` : undefined,
-          }))}
+          items={finalSources.map((s, i) => {
+            /* 12-23 AI会话面板审计(b58b5ce 同源)：服务端 title 缺省或被回填成资源标识(UUID)时不裸显——退"引用 N"，标识行与标题去重 */
+            const showTitle = s.title && s.title !== s.resCode ? s.title : `引用 ${i + 1}`;
+            return {
+              key: s.resCode || i + 1,
+              title: showTitle,
+              url: s.url || undefined,
+              description: s.resCode && s.resCode !== showTitle ? `资源标识 ${s.resCode}` : undefined,
+            };
+          })}
         />
       ),
     });

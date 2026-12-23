@@ -142,11 +142,11 @@ const SourcesBlock = ({items}: {items: any[]}) => (
       s.url ? (
         <a key={s.resCode || i} href={s.url} target="_blank" rel="noreferrer">
           <Tag color="blue" style={{maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle'}}>
-            {i + 1}. {s.title || s.url}
+            {i + 1}. {s.title && s.title !== s.resCode ? s.title : s.url}
           </Tag>
         </a>
       ) : (
-        <Tag key={s.resCode || i} color="blue">{i + 1}. {s.title || '来源'}</Tag>
+        <Tag key={s.resCode || i} color="blue">{i + 1}. {s.title && s.title !== s.resCode ? s.title : '引用 ' + (i + 1)}</Tag>
       )
     ))}
   </Flex>

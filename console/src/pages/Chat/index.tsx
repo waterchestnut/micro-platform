@@ -82,13 +82,26 @@ const useStyles = createStyles(({token, css}) => ({
     flex-direction: column;
   `,
   messageList: css`
+    /* 12-23 AI会话面板审计 B类(pdfviewer ad98ee3 同型)：外层 overflow:auto 会抢走
+       Bubble.List autoScroll 的贴底/上翻锁定——滚动托管给组件内部 scroll-box */
     flex: 1;
-    overflow: auto;
+    min-height: 0;
+    overflow: hidden;
     padding: 24px;
+    display: flex;
+    flex-direction: column;
   `,
   messageContainer: css`
+    flex: 1;
+    min-height: 0;
+    width: 100%;
     max-width: 1200px;
     margin: 0 auto;
+
+    .ant-bubble-list-scroll-box {
+      max-height: 100%;
+      overflow-y: auto;
+    }
 
     .ant-bubble-start .ant-bubble-body {
       width: 100%;
