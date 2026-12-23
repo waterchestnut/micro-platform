@@ -33,13 +33,15 @@ export type ProcessPanelProps = {
   toolCalls?: ChatToolCall[];
   sources?: ChatSource[];
   fromCache?: boolean;
+  /** 当前解读的文献（12-23 引用来源显示 UUID 修复）：title 缺省/等于 resCode 时用标题兜底 */
+  currentDoc?: {resCode?: string; title?: string};
 };
 
 /**
  * 展示本轮真实执行过程：工具调用、迭代轮次、技能、上下文用量与引用来源。
  * 数据全部来自协议 2 的事件与 /core/message/list 的 process 字段，不使用占位样例。
  */
-const ProcessPanel = ({process, toolCalls, sources, fromCache}: ProcessPanelProps) => {
+const ProcessPanel = ({process, toolCalls, sources, fromCache, currentDoc}: ProcessPanelProps) => {
   const calls: ChatToolCall[] = toolCalls?.length
     ? toolCalls
     : (process?.toolCalls || []).map((t) => ({id: t.id, name: t.name, status: 'done' as const}));
@@ -96,12 +98,19 @@ const ProcessPanel = ({process, toolCalls, sources, fromCache}: ProcessPanelProp
       content: (
         <Sources
           inline={false}
-          items={finalSources.map((s, i) => ({
-            key: s.resCode || i + 1,
-            title: s.title,
-            url: s.url || undefined,
-            description: s.resCode ? `资源标识 ${s.resCode}` : undefined,
-          }))}
+          items={finalSources.map((s, i) => {
+            /* 12-23 同步修复：title 缺省或等于资源标识时不让 UUID 直接示人——命中当前文献用文献标题，否则退化为"引用 N" */
+            const isCur = !!currentDoc?.resCode && !!s.resCode && s.resCode === currentDoc.resCode;
+            const showTitle = s.title && s.title !== s.resCode
+              ? s.title
+              : (isCur ? (currentDoc?.title || '当前文献') : `引用 ${i + 1}`);
+            return {
+              key: s.resCode || i + 1,
+              title: showTitle,
+              url: s.url || undefined,
+              description: s.resCode && s.resCode !== showTitle ? `资源标识 ${s.resCode}` : undefined,
+            };
+          })}
         />
       ),
     });

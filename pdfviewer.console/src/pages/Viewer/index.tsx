@@ -31,9 +31,12 @@ const useStyles = createStyles(({token, css}) => {
     analysisContainer: {
       height: '100%',
       paddingLeft: '2px',
-      '.ant-tabs-content-right,.ant-tabs-tabpane': {
+      // 12-23 同步 xxzx pdfviewer(b58b5ce/ad98ee3/6381af6)：本仓 antd=6.7.0(@rc-component/tabs@2)，
+      // v6 Tabs 内容层 DOM 是 .ant-tabs-body-holder > .ant-tabs-body-right > .ant-tabs-content，
+      // 旧 v5 选择器从未生效致高度链断裂(整面板滚动/输入框不驻底)。v5/v6 并列兼容。
+      '.ant-tabs-content-holder, .ant-tabs-body-holder, .ant-tabs-body, .ant-tabs-body-right, .ant-tabs-content, .ant-tabs-content-right, .ant-tabs-tabpane': {
         height: '100%',
-      }
+      },
     },
   }
 })

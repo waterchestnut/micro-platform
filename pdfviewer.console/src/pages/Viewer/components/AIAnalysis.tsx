@@ -157,12 +157,25 @@ const useCopilotStyle = createStyles(({token, css}) => {
         padding-inline-start: 0;
       }
     `,
-    // chatList 样式
+    // chatList 样式（12-23 同步修复：flex 分配剩余高度替代 calc 魔数，消息列表内部滚动、输入框常驻底部）
     chatList: css`
       margin-block-start: ${token.margin}px;
       display: flex;
-      height: calc(100% - 194px);
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
       flex-direction: column;
+
+      /* Bubble.List 根拿到确定高度后，内部 -scroll-box 才是滚动主体 */
+      .ant-bubble-list {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+      }
+      .ant-bubble-list-scroll-box {
+        max-height: 100%;
+        overflow-y: auto;
+      }
 
       .ant-typography div p:last-child {
         margin-bottom: 0
@@ -565,7 +578,7 @@ const AIAnalysisComponent: ForwardRefRenderFunction<AIAnalysisComponentAction, A
   const chatList = (
     <div id='ai-chat-list' className={styles.chatList}>
       {messages?.length ? (
-        /** 消息列表 */
+        /** 消息列表（JSX 表达式位注释，非 children——不会渲染成文字） */
         <Bubble.List
           style={{height: '100%'}}
           // @ts-ignore
@@ -616,6 +629,7 @@ const AIAnalysisComponent: ForwardRefRenderFunction<AIAnalysisComponentAction, A
                     toolCalls={msg.toolCalls}
                     sources={msg.sources}
                     fromCache={msg.fromCache}
+                    currentDoc={{resCode: literatureInfo?.resCode, title: literatureInfo?.title || literatureInfo?.resTitle}}
                   />
                   {msg.streamState === 'aborted' ? <Typography.Text type='warning'>本轮回答已被中断，内容不完整</Typography.Text> : null}
                   {msg.streamState === 'error' ? <Typography.Text type='danger'>{msg.errorText || '请求失败，请稍后重试'}</Typography.Text> : null}
@@ -781,7 +795,8 @@ const AIAnalysisComponent: ForwardRefRenderFunction<AIAnalysisComponentAction, A
   )
   const chatSender = (
     <Flex vertical gap={12} className={styles.chatSend}>
-      <Flex gap={12} align='center'>
+      {/* 12-23 同步修复：面板拖窄(Splitter min 30%)时按钮行不换行致"导出会话内容"溢出右缘 */}
+      <Flex gap={12} align='center' wrap>
         <Button
           icon={<ScheduleOutlined/>}
           onClick={() => handleUserSubmit('总结核心内容')}
