@@ -50,7 +50,7 @@ const useStyles = createStyles(({token, css}) => {
       margin-right: 8px;
     `,
     content: css`
-      height: 100%;
+      height: calc(100vh - 160px);
       overflow: auto;
       padding: 48px 0;
     `,
