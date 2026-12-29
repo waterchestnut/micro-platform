@@ -328,6 +328,41 @@ export class LlmUsageDac extends BaseDac {
             cacheReadTotal: sum('cachedTokens'),
         }
     }
+
+    /**
+     * @description 用量看板分组聚合（A-08）：按 day/channel/llmModel/userCode 之一分组求和
+     * @param {Object} [params] {match 过滤条件, groupBy 分组维度（白名单）, limit 截断（0=不限）}
+     * @returns {Promise<Object[]>} $group 行（_id=维度值；creditsUnpriced/creditsPricedTrue 供三值归约）
+     * @description
+     * 只允许四个白名单维度（维度名直接拼 `$` 表达式，不能收外部串）；
+     * 口径（补零/三值归约/排序）归 usageBoard 纯函数，这里只出原始求和。
+     */
+    async groupUsage({match = {}, groupBy = 'channel', limit = 0} = {}) {
+        const allowed = ['day', 'channel', 'llmModel', 'userCode']
+        if (!allowed.includes(groupBy)) {
+            throw new Error('用量看板不支持的分组维度')
+        }
+        const group = {
+            _id: '$' + groupBy,
+            runs: {$sum: 1},
+            modelCalls: {$sum: '$modelCalls'},
+            promptTokens: {$sum: '$promptTokens'},
+            completionTokens: {$sum: '$completionTokens'},
+            totalTokens: {$sum: '$totalTokens'},
+            cachedTokens: {$sum: '$cachedTokens'},
+            billablePromptTokens: {$sum: '$billablePromptTokens'},
+            reasoningTokens: {$sum: '$reasoningTokens'},
+            credits: {$sum: '$credits'},
+            creditsUnpriced: {$sum: {$cond: [{$eq: ['$creditsPriced', false]}, 1, 0]}},
+            creditsPricedTrue: {$sum: {$cond: [{$eq: ['$creditsPriced', true]}, 1, 0]}},
+        }
+        if (groupBy === 'userCode') {
+            group.lastDay = {$max: '$day'}
+        }
+        const pipeline = [{$match: match}, {$group: group}, {$sort: {totalTokens: -1, runs: -1, _id: 1}}]
+        if (Number(limit) > 0) pipeline.push({$limit: Number(limit)})
+        return await LlmUsage.aggregate(pipeline)
+    }
 }
 
 export default new LlmUsageDac(LlmUsage)
