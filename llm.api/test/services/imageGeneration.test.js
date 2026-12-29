@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {relayModels} from '../../conf/llmModel.js'
@@ -46,4 +47,51 @@ test('路由文件注册形状（autoPrefix 与既有 *-my 面同构，鉴权由
     assert.match(src, /autoPrefix = '\/core\/image'/)
     assert.match(src, /post\('\/generation'/)
     assert.match(src, /required: \['prompt'\]/)
+})
+
+test('海外图像档：chat 端点出图 markdown → 解析为 b64（同信封，A-09）', async () => {
+    let seenPath = ''
+    const srv = http.createServer((req, res) => {
+        seenPath = req.url || ''
+        req.resume()
+        req.on('end', () => {
+            res.writeHead(200, {'content-type': 'application/json'})
+            res.end(JSON.stringify({
+                id: 'chatcmpl-test', object: 'chat.completion',
+                choices: [{index: 0, message: {role: 'assistant', content: '![image_1](data:image/png;base64,QUJD)'}, finish_reason: 'stop'}],
+            }))
+        })
+    })
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+    const port = srv.address().port
+    globalThis.llm = {config: {models: {relay_oversea_image_flash: {baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'x', model: 'oversea-image-flash'}}}, logger: {warn: () => {}}}
+    try {
+        const r = await generateImage({prompt: 'an apple', llmModel: 'relay_oversea_image_flash'}, undefined)
+        assert.equal(r.code, 0)
+        assert.equal(r.data.b64, 'QUJD')
+        assert.equal(r.data.model, 'oversea-image-flash')
+        assert.match(seenPath, /\/chat\/completions$/, '海外图像应走 chat 端点而非 images/generations')
+    } finally {
+        await new Promise((r) => srv.close(r))
+    }
+})
+
+test('海外图像档：chat 返回无图文本 → 4001 如实失败（不回假图）', async () => {
+    const srv = http.createServer((req, res) => {
+        req.resume()
+        req.on('end', () => {
+            res.writeHead(200, {'content-type': 'application/json'})
+            res.end(JSON.stringify({id: 'x', object: 'chat.completion', choices: [{index: 0, message: {role: 'assistant', content: '抱歉，我无法生成这张图片'}, finish_reason: 'stop'}]}))
+        })
+    })
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+    const port = srv.address().port
+    globalThis.llm = {config: {models: {relay_oversea_image_flash: {baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'x', model: 'oversea-image-flash'}}}, logger: {warn: () => {}}}
+    try {
+        const r = await generateImage({prompt: 'an apple', llmModel: 'relay_oversea_image_flash'}, undefined)
+        assert.equal(r.code, 4001)
+        assert.match(r.msg, /没有可用图片/)
+    } finally {
+        await new Promise((r) => srv.close(r))
+    }
 })

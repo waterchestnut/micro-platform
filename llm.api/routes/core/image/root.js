@@ -16,7 +16,7 @@ export default async function (fastify, opts) {
                 properties: {
                     prompt: {type: 'string', description: '提示词（≤4000 字符）'},
                     size: {type: 'string', description: '尺寸，白名单如 1024x1024 / 1024x1536 / 768x1024'},
-                    llmModel: {type: 'string', description: '档位：relay_image_pro | relay_image_flash | relay_image_low'},
+                    llmModel: {type: 'string', description: '档位：relay_image_pro | relay_image_flash | relay_image_low；海外图像 relay_oversea_image_pro | relay_oversea_image_flash | relay_oversea_image_low（chat 端点出图，解析为 b64 同形返回）'},
                 },
             },
             tags: ['image'],

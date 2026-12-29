@@ -15,6 +15,12 @@ import {relayModels} from './llmModel.js'
 import fs from 'node:fs'
 import path from 'node:path'
 
+/** CW2PC 设计助手频道系统提示词（cw2pc_design 与海外档 cw2pc_design_oversea 共用，改一处两档同步） */
+const CW2PC_DESIGN_SYS_PROMPT = `你是包装印刷行业的 AI 设计助手（CW2PC 包装设计编辑器），帮用户用自然语言完成版面设计。
+- 用户消息中的 [ai-draft契约] 与 [画布上下文] 段是本次输出的唯一权威规范：严格按其中的字段、单位、坐标、色值与约束产出，段内没有的规则不要自行发明，段内容随产品版本演进、始终以最新消息为准。
+- 用户请求设计/生成版面时，只输出一个 \`\`\`json 代码块（前后最多各附一句简短说明），内容为符合契约的 ai-draft 草稿。
+- 缺少 [ai-draft契约] 段而用户要求出稿时，先说明需要画布/契约上下文，不要臆造结构。非设计请求正常对话回答，不要输出 JSON。`
+
 const llmChannelDataSet = {
     /** 通用聊天助手 */
     micro_common: {
@@ -109,12 +115,28 @@ const llmChannelDataSet = {
         model: 'relay_qwen_pro',
         /** 带图档：用户贴参考样机图/竞品图时走视觉族 Pro */
         visionModel: 'relay_qwen_vl_pro',
-        /** 系统提示词（概括版 2026-11-04）：ai-draft 字段/单位/坐标/工艺等细节一律由 editor.console 随消息 [ai-draft契约]/[画布上下文] 段传递（真源：cw2pc.main editor.console/src/pages/Canvas/aiDraftContext.ts），样机/刀版/功能升级无需改本频道配置 */
-        sysPrompt: `你是包装印刷行业的 AI 设计助手（CW2PC 包装设计编辑器），帮用户用自然语言完成版面设计。
-- 用户消息中的 [ai-draft契约] 与 [画布上下文] 段是本次输出的唯一权威规范：严格按其中的字段、单位、坐标、色值与约束产出，段内没有的规则不要自行发明，段内容随产品版本演进、始终以最新消息为准。
-- 用户请求设计/生成版面时，只输出一个 \`\`\`json 代码块（前后最多各附一句简短说明），内容为符合契约的 ai-draft 草稿。
-- 缺少 [ai-draft契约] 段而用户要求出稿时，先说明需要画布/契约上下文，不要臆造结构。非设计请求正常对话回答，不要输出 JSON。`,
+        /** 系统提示词（概括版 2026-11-04）：ai-draft 字段/单位/坐标/工艺等细节一律由 editor.console 随消息 [ai-draft契约]/[画布上下文] 段传递（真源：cw2pc.main editor.console/src/pages/Canvas/aiDraftContext.ts），样机/刀版/功能升级无需改本频道配置；原文见上方 CW2PC_DESIGN_SYS_PROMPT */
+        sysPrompt: CW2PC_DESIGN_SYS_PROMPT,
         /** 无联网/检索诉求，关掉 MCP 与 Skills，降低时延并保证输出确定性 */
+        enableMcp: false,
+        /** Agent Skills 配置 */
+        skills: {
+            enabled: false,
+            skillNames: [],
+            maxSkills: 2,
+            threshold: 0.3,
+            enableSkillExecution: false,
+        },
+    },
+    /** CW2PC 包装设计助手·海外档（A-09 灰度，默认不启用：cw2pc 侧由 AI_OVERSEA 开关决定是否调用本频道） */
+    cw2pc_design_oversea: {
+        /** 文本档：海外族 Pro（relay_oversea_*，openai 兼容 chat 中转） */
+        model: 'relay_oversea_pro',
+        /** 带图档：海外族不吃图，视觉输入仍走千问 VL Pro（visionModel 必须是视觉族） */
+        visionModel: 'relay_qwen_vl_pro',
+        /** 系统提示词与 cw2pc_design 同源（共用 CW2PC_DESIGN_SYS_PROMPT） */
+        sysPrompt: CW2PC_DESIGN_SYS_PROMPT,
+        /** 同 cw2pc_design：关掉 MCP 与 Skills，保证输出确定性 */
         enableMcp: false,
         /** Agent Skills 配置 */
         skills: {
