@@ -85,6 +85,9 @@ pnpm run grpc
 | `qwen` | 千问系 | `relay_qwen_pro` | `relay_qwen_flash` | `relay_qwen_low` |
 | `deepseek` | DeepSeek | `relay_deepseek_pro` | `relay_deepseek_flash` | `relay_deepseek_low` |
 | `qwen_vl` | 视觉（可带图） | `relay_qwen_vl_pro` | `relay_qwen_vl_flash` | `relay_qwen_vl_low` |
+| `image` | 文生图（images/generations 端点） | `relay_image_pro` | `relay_image_flash` | `relay_image_low` |
+| `oversea` | 海外通用文本 | `relay_oversea_pro` | `relay_oversea_flash` | `relay_oversea_low` |
+| `oversea_image` | 海外图像（chat 端点出图） | `relay_oversea_image_pro` | `relay_oversea_image_flash` | `relay_oversea_image_low` |
 
 档位决定预算参数（可逐项用环境变量覆盖）：
 

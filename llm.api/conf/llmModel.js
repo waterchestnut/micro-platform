@@ -3,7 +3,7 @@
  * @module conf/llmModel
  *
  * 命名规则：`relay_<family>_<tier>`
- *   family（族，决定 tokenizer 与是否吃图）：common 通用 | qwen 千问系 | deepseek | qwen_vl 视觉
+ *   family（族，决定 tokenizer 与是否吃图）：common 通用 | qwen 千问系 | deepseek | qwen_vl 视觉 | image 文生图 | oversea 海外 | oversea_image 海外图像
  *   tier（档，决定窗口/输出上限与用途）    ：pro 复杂 | flash 常规 | low 批量/后台
  *
  * 使用侧（前端 options.llmModel、agentTask.params.llmModel）只传这个 key，
@@ -39,6 +39,10 @@ export const modelFamilies = {
     qwen_vl: {tokenizer: 'cl100k_base', imageTokens: 1024, label: '视觉', vision: true},
     /** 文生图族：消费面是 images/generations 端点（非 chat）；tokenizer 仅占位对齐结构 */
     image: {tokenizer: 'cl100k_base', label: '文生图', imageGen: true},
+    /** 海外通用族：中转站 oversea-*（openai 兼容 chat） */
+    oversea: {tokenizer: 'o200k_base', label: '海外'},
+    /** 海外图像族：中转站 oversea-image-*（openai 兼容 chat 端点返回图片，非吃图视觉族） */
+    oversea_image: {tokenizer: 'o200k_base', label: '海外图像'},
 }
 
 /** 中转站地址与密钥（所有 relay_* 的默认值） */
@@ -50,7 +54,7 @@ const relayApiKey = process.env['LLM_RELAY_API_KEY'] || ''
  * @param {String} key 模型 key（同时作为环境变量前缀），如 relay_qwen_pro
  * @param {String} model 中转站侧的真实模型名
  * @param {String} tier 档位：pro | flash | low
- * @param {String} family 族：common | qwen | deepseek | qwen_vl
+ * @param {String} family 族：common | qwen | deepseek | qwen_vl | image | oversea | oversea_image
  * @returns {Object} 模型配置
  */
 function relayModel(key, model, tier, family) {
@@ -128,6 +132,18 @@ export const relayModels = {
     relay_image_flash: relayModel('relay_image_flash', 'image-flash', 'flash', 'image'),
     /** 中转站·文生图 Low */
     relay_image_low: relayModel('relay_image_low', 'image-low', 'low', 'image'),
+    /** 中转站·海外 Pro */
+    relay_oversea_pro: relayModel('relay_oversea_pro', 'oversea-pro', 'pro', 'oversea'),
+    /** 中转站·海外 Flash */
+    relay_oversea_flash: relayModel('relay_oversea_flash', 'oversea-flash', 'flash', 'oversea'),
+    /** 中转站·海外 Low */
+    relay_oversea_low: relayModel('relay_oversea_low', 'oversea-low', 'low', 'oversea'),
+    /** 中转站·海外图像 Pro */
+    relay_oversea_image_pro: relayModel('relay_oversea_image_pro', 'oversea-image-pro', 'pro', 'oversea_image'),
+    /** 中转站·海外图像 Flash */
+    relay_oversea_image_flash: relayModel('relay_oversea_image_flash', 'oversea-image-flash', 'flash', 'oversea_image'),
+    /** 中转站·海外图像 Low */
+    relay_oversea_image_low: relayModel('relay_oversea_image_low', 'oversea-image-low', 'low', 'oversea_image'),
 }
 
 /**
