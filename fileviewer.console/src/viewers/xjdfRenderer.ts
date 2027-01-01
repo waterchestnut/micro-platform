@@ -48,6 +48,8 @@ const STYLE = `
 .xjdf-toggle:hover{border-color:#0f8f62;color:#0f8f62}
 .xjdf-raw{background:#0f172a;color:#d7e2f0;border-radius:10px;padding:14px 16px;font:12px/1.6 Consolas,Monaco,monospace;white-space:pre-wrap;word-break:break-all;margin:0}
 .xjdf-empty{color:#94a3b8;font-size:13px}
+.xjdf-svgwrap{overflow:auto;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;padding:12px;margin-top:12px}
+.xjdf-svg{display:block;width:100%;max-width:680px;height:auto;background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.10)}
 `
 
 const el = (tag: string, cls?: string, text?: string) => {
@@ -91,6 +93,15 @@ const metaRow = (parent: HTMLElement, pairs: Array<[string, string]>) => {
   if (row.children.length) parent.append(row)
 }
 
+/** XML DOM 的 getElementsByTagName 支持带前缀限定名（cw:Unit），比 CSS 转义选择器稳 */
+const getAny = (node: Element | Document, tag: string): Element[] =>
+  [...node.getElementsByTagName(tag)]
+
+const num = (v: string): number => {
+  const n = parseFloat(v)
+  return Number.isFinite(n) ? n : NaN
+}
+
 const table = (headers: string[], rows: string[][]): HTMLElement => {
   const t = el('table', 'xjdf-table')
   const thead = el('thead')
@@ -109,20 +120,153 @@ const table = (headers: string[], rows: string[][]): HTMLElement => {
   return wrap
 }
 
+// ---------------- 拼版视图（cw: 印厂端拼版扩展，JDF/XJDF 通用） ----------------
+
+const PALETTE = ['#0f8f62', '#2563eb', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#be185d', '#4d7c0f']
+
+/** 纸张尺寸：Media/@Dimension("787 1092") → Layout/@SurfaceContentsBox → 单元最大外框兜底 */
+function sheetSize(root: Element, units: Element[]): [number, number] {
+  for (const m of getAny(root, 'Media')) {
+    const d = (attr(m, 'Dimension') || '').trim().split(/\s+/).map(num)
+    if (d.length >= 2 && d[0] > 0 && d[1] > 0) return [d[0], d[1]]
+  }
+  for (const l of getAny(root, 'Layout')) {
+    const b = (attr(l, 'SurfaceContentsBox') || '').trim().split(/\s+/).map(num)
+    if (b.length === 4 && b[2] > 0 && b[3] > 0) return [b[2], b[3]]
+  }
+  let w = 0, h = 0
+  for (const u of units) {
+    w = Math.max(w, num(attr(u, 'XMm')) + num(attr(u, 'WMm')))
+    h = Math.max(h, num(attr(u, 'YMm')) + num(attr(u, 'HMm')))
+  }
+  return [w, h]
+}
+
+const renderImpositionProbe = (root: Element) =>
+  getAny(root, 'cw:Unit').some(u => !Number.isNaN(num(attr(u, 'XMm'))) && !Number.isNaN(num(attr(u, 'YMm'))))
+
+function renderImposition(root: Element, host: HTMLElement): boolean {
+  const units = getAny(root, 'cw:Unit').filter(u =>
+    !Number.isNaN(num(attr(u, 'XMm'))) && !Number.isNaN(num(attr(u, 'YMm'))))
+  if (!units.length) return false
+  const items = getAny(root, 'cw:Item')
+  const [sw, sh] = sheetSize(root, units)
+  if (!(sw > 0 && sh > 0)) return false
+
+  const card = el('div', 'xjdf-card')
+  const h3 = el('h3', undefined, `拼版排布（${units.length} 个单元`)
+  h3.append(el('em', undefined, `纸张 ${sw}×${sh}mm · PDF 坐标原点在左下`))
+  h3.append('）')
+  card.append(h3)
+
+  // 图例：按 Item 上色
+  const legend = el('div', 'xjdf-steps')
+  const colorOf = new Map<string, string>()
+  items.forEach((it, i) => colorOf.set(attr(it, 'Id') || attr(it, 'Name'), PALETTE[i % PALETTE.length]))
+  items.forEach((it, i) => {
+    const chip = el('span', 'xjdf-step')
+    const dot = el('span', 'xjdf-tag', `${attr(it, 'Name') || '?'} ${attr(it, 'WMm')}×${attr(it, 'HMm')}mm`)
+    dot.style.background = PALETTE[i % PALETTE.length] + '22'
+    dot.style.color = PALETTE[i % PALETTE.length]
+    chip.append(dot)
+    if (attr(it, 'Qty')) chip.append(el('small', undefined, '数量 ' + attr(it, 'Qty')))
+    legend.append(chip)
+  })
+  card.append(legend)
+
+  // SVG 排布图（createElementNS 构造，无注入面）
+  const NS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('viewBox', `0 0 ${sw} ${sh}`)
+  svg.setAttribute('class', 'xjdf-svg')
+  const bg = document.createElementNS(NS, 'rect')
+  bg.setAttribute('width', String(sw)); bg.setAttribute('height', String(sh))
+  bg.setAttribute('fill', '#fff'); bg.setAttribute('stroke', '#94a3b8')
+  svg.append(bg)
+  for (const u of units) {
+    const x = num(attr(u, 'XMm')), y = num(attr(u, 'YMm'))
+    const w = num(attr(u, 'WMm')) || 10, h = num(attr(u, 'HMm')) || 10
+    const r = document.createElementNS(NS, 'rect')
+    r.setAttribute('x', String(x))
+    // Y 翻转：PDF/JDF 原点在左下，SVG 在左上
+    r.setAttribute('y', String(sh - y - h))
+    r.setAttribute('width', String(w))
+    r.setAttribute('height', String(h))
+    const color = colorOf.get(attr(u, 'ItemId')) || '#64748b'
+    const rotated = attr(u, 'Rotated') === '是'
+    r.setAttribute('fill', color + (rotated ? '30' : '55'))
+    r.setAttribute('stroke', color)
+    r.setAttribute('stroke-width', '0.8')
+    if (rotated) r.setAttribute('stroke-dasharray', '3 2')
+    const title = document.createElementNS(NS, 'title')
+    title.textContent = `#${attr(u, 'Index') || '?'} ${attr(u, 'ItemName') || ''} @(${x},${y}) ${w}×${h}mm${rotated ? ' 旋转' : ''}`
+    r.append(title)
+    svg.append(r)
+  }
+  const wrap = el('div', 'xjdf-svgwrap')
+  wrap.append(svg)
+  card.append(wrap)
+  host.append(card)
+  return true
+}
+
+/** 输出文件清单：FileSpec（版面图/刀模图/生产单等 PDF 名） */
+function renderFileSpecs(root: Element, host: HTMLElement) {
+  const specs = getAny(root, 'FileSpec').filter(f => attr(f, 'URL'))
+  if (!specs.length) return
+  const card = el('div', 'xjdf-card')
+  card.append(el('h3', undefined, `输出文件（${specs.length}）`))
+  const rows = specs.map(f => [attr(f, 'Name') || attr(f, 'ID'), attr(f, 'URL'), attr(f, 'MimeType'), attr(f, 'ResourceUsage')])
+  card.append(table(['名称', '文件', '类型', '用途'], rows))
+  host.append(card)
+}
+
+/** 资源表（通用收集：XJDF 的 ResourceData/ResourceSet 与 JDF 的 ResourcePool 一网打尽） */
+function renderResources(root: Element, host: HTMLElement) {
+  const resources = getAny(root, 'Resource').concat(getAny(root, 'Media'), getAny(root, 'Layout'))
+  const seen = new Set<Element>()
+  const uniq = resources.filter(r => !seen.has(r) && (seen.add(r), true))
+  if (!uniq.length) return
+  const card = el('div', 'xjdf-card')
+  card.append(el('h3', undefined, `资源（${uniq.length}）`))
+  const rows = uniq.map(r => {
+    const set = r.parentElement && /ResourceSet|ResourceData|ResourcePool/.test(r.parentElement.tagName)
+      ? (attr(r.parentElement, 'Name') || attr(r.parentElement, 'Usage') || '') : ''
+    const al = firstChild(r, 'AttributeList') || r
+    const attrs = attrSummary(al, 3).map(([k, v]) => `${k}=${v}`).join('；')
+    const dims = ['VejU', 'VejL', 'VejV'].map(v => {
+      const a = firstChild(firstChild(r, v), 'AttributeList')
+      return a ? attr(a, 'Length') : ''
+    }).filter(Boolean).join('×')
+    return [
+      r.tagName === 'Resource' ? attr(r, 'Class') || attr(r, 'Type') : r.tagName,
+      attr(r, 'DescriptiveName') || attr(r, 'Name') || attr(r, 'ID') || attr(r, 'ResourceID'),
+      set,
+      dims || attr(r, 'Dimension') || attr(r, 'Quantity') || '',
+      attrs,
+    ]
+  })
+  card.append(table(['类别', '名称/ID', '来源组', '幅面/数量', '关键属性'], rows))
+  host.append(card)
+}
+
 // ---------------- XJDF 2.x ----------------
 
 function renderXjdf(root: Element, host: HTMLElement) {
   const head = el('div', 'xjdf-head')
   head.append(
-    el('h2', 'xjdf-title', attr(root, 'Description') || attr(root, 'JobID') || attr(root, 'ID') || 'XJDF 作业'),
+    el('h2', 'xjdf-title', attr(root, 'DescriptiveName') || attr(root, 'Description') || attr(root, 'JobID') || attr(root, 'ID') || 'XJDF 作业'),
     el('p', 'xjdf-sub', 'XJDF ' + (attr(root, 'Version') || '2.x') + '（CIP4 作业票·结构化视图）'),
   )
   metaRow(head, [
     ['JobID', attr(root, 'JobID')], ['ID', attr(root, 'ID')], ['Customer', attr(root, 'Customer')],
-    ['Type', attr(root, 'Type')], ['Created', attr(root, 'Created')], ['TotalSheets', attr(root, 'TotalSheets')],
+    ['Type', attr(root, 'Type')], ['Category', attr(root, 'Category')], ['Types', attr(root, 'Types')],
+    ['Created', attr(root, 'Created')], ['TotalSheets', attr(root, 'TotalSheets')],
     ['ProductID', attr(root, 'ProductID')],
   ])
   host.append(head)
+
+  const hasImposition = renderImpositionProbe(root)
 
   // 工序映射：ProcessData 内全部 Process（含嵌套）按 ID 索引，供 ProcessList 解引用
   const processMap = new Map<string, Element>()
@@ -173,30 +317,16 @@ function renderXjdf(root: Element, host: HTMLElement) {
     const chain = el('div', 'xjdf-chain')
     ;(roots.length ? roots : groups).forEach(g => chain.append(renderGroup(g, 0)))
     chainCard.append(chain)
-  } else {
+    host.append(chainCard)
+  } else if (!hasImposition) {
     chainCard.append(el('p', 'xjdf-empty', '未找到 ProcessList 工序定义'))
+    host.append(chainCard)
   }
-  host.append(chainCard)
 
-  // 资源表：ResourceData/Resource
-  const resCard = el('div', 'xjdf-card')
-  const resources = childrenOf(firstChild(root, 'ResourceData'), 'Resource')
-  resCard.append(el('h3', undefined, `资源（${resources.length}）`))
-  if (resources.length) {
-    const rows = resources.map(r => {
-      const attrs = attrSummary(firstChild(r, 'AttributeList') || r, 4)
-        .map(([k, v]) => `${k}=${v}`).join('；')
-      const dims = ['VejU', 'VejL', 'VejV'].map(v => {
-        const al = firstChild(firstChild(r, v), 'AttributeList')
-        return al ? attr(al, 'Length') : ''
-      }).filter(Boolean).join('×')
-      return [attr(r, 'Class'), attr(r, 'Name') || attr(r, 'ID'), dims || attr(r, 'Quantity') || '', attrs]
-    })
-    resCard.append(table(['类别', '名称/ID', '幅面/数量', '关键属性'], rows))
-  } else {
-    resCard.append(el('p', 'xjdf-empty', '无 ResourceData'))
-  }
-  host.append(resCard)
+  // 拼版排布图（cw: 扩展）→ 输出文件 → 资源表（ResourceData/ResourceSet 通用收集）
+  renderImposition(root, host)
+  renderFileSpecs(root, host)
+  renderResources(root, host)
 }
 
 // ---------------- JDF 1.x ----------------
@@ -204,11 +334,11 @@ function renderXjdf(root: Element, host: HTMLElement) {
 function renderJdf(root: Element, host: HTMLElement, resourceIndex: Map<string, Element>) {
   const head = el('div', 'xjdf-head')
   head.append(
-    el('h2', 'xjdf-title', attr(root, 'JobID') || 'JDF 作业'),
-    el('p', 'xjdf-sub', 'JDF ' + (attr(root, 'JDFVersion') || '1.x') + '（CIP4 作业票·结构化视图）'),
+    el('h2', 'xjdf-title', attr(root, 'DescriptiveName') || attr(root, 'JobID') || 'JDF 作业'),
+    el('p', 'xjdf-sub', 'JDF ' + (attr(root, 'JDFVersion') || attr(root, 'Version') || '1.x') + '（CIP4 作业票·结构化视图）'),
   )
   metaRow(head, [
-    ['JobID', attr(root, 'JobID')], ['Type', attr(root, 'Type')],
+    ['JobID', attr(root, 'JobID')], ['Type', attr(root, 'Type')], ['Types', attr(root, 'Types')],
     ['Action', attr(root, 'Type-Action')], ['Status', attr(root, 'Status')],
   ])
   host.append(head)
@@ -247,21 +377,10 @@ function renderJdf(root: Element, host: HTMLElement, resourceIndex: Map<string, 
   else agentCard.append(el('p', 'xjdf-empty', '未找到 AgentPool'))
   host.append(agentCard)
 
-  // 资源池表
-  const resCard = el('div', 'xjdf-card')
-  const resources = childrenOf(firstChild(root, 'ResourcePool'), 'Resource')
-  resCard.append(el('h3', undefined, `资源池（${resources.length}）`))
-  if (resources.length) {
-    const rows = resources.map(r => {
-      const poolAl = firstChild(r, 'MergedAttributePool')
-      const attrs = attrSummary(poolAl || r, 4).map(([k, v]) => `${k}=${v}`).join('；')
-      return [attr(r, 'Class'), attr(r, 'PoolType'), attr(r, 'ResourceID'), attr(r, 'Quantity'), attrs]
-    })
-    resCard.append(table(['类别', '池类型', '资源ID', '数量', '关键属性'], rows))
-  } else {
-    resCard.append(el('p', 'xjdf-empty', '无 ResourcePool'))
-  }
-  host.append(resCard)
+  // 拼版排布图（cw: 扩展）→ 输出文件 → 资源表（ResourcePool/Resource + Media/Layout 通用收集）
+  renderImposition(root, host)
+  renderFileSpecs(root, host)
+  renderResources(root, host)
 }
 
 // ---------------- 入口 ----------------
