@@ -12,6 +12,8 @@ import { spreadsheetRenderer } from '@file-viewer/renderer-spreadsheet'
 import { presentationRenderer } from '@file-viewer/renderer-presentation'
 import { textRenderer } from '@file-viewer/renderer-text'
 import { imageRenderer } from '@file-viewer/renderer-image'
+// CAD(dwg/dxf/dwf/dwfx/xps)：LibreDWG WASM worker 纯前端解析,资产由 build/copy-viewer-assets 落位
+import { cadRenderer } from '@file-viewer/renderer-cad'
 import {useI18n} from '@/i18n'
 
 const { t } = useI18n()
@@ -115,7 +117,7 @@ function handlePptxDownload() {
 }
 
 const options = {
-  renderers: [pdfRenderer, wordRenderer, spreadsheetRenderer, presentationRenderer, textRenderer, imageRenderer],
+  renderers: [pdfRenderer, wordRenderer, spreadsheetRenderer, presentationRenderer, textRenderer, imageRenderer, cadRenderer],
   toolbar: false,
   watermark: {
     text: 'FoLeaC',
@@ -163,7 +165,8 @@ function getFileNameFromHeaders(headers: Headers): string | null {
 
 function hasFileNameInUrl(input: string): boolean {
   try {
-    const path = new URL(input).pathname
+    // 相对 URL（如内网直链 /sample.dxf）必须给 base，否则 new URL 抛错被误判"无文件名"
+    const path = new URL(input, window.location.origin).pathname
     const segment = path.split('/').filter(Boolean).pop() || ''
     return /\.\w+$/.test(segment)
   } catch {
@@ -173,7 +176,7 @@ function hasFileNameInUrl(input: string): boolean {
 
 function extractFileNameFromUrl(input: string): string | null {
   try {
-    const path = new URL(input).pathname
+    const path = new URL(input, window.location.origin).pathname
     const segment = path.split('/').filter(Boolean).pop() || ''
     return segment || null
   } catch {
