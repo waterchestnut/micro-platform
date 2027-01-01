@@ -44,7 +44,7 @@ const STYLE = `
 .xjdf-io{color:#475569;font-size:12px;margin-top:4px}
 .xjdf-io em{font-style:normal;color:#94a3b8;margin-right:4px}
 .xjdf-err{background:#fff4ed;border:1px solid #fecdca;border-radius:10px;padding:10px 14px;color:#b42318;margin-bottom:14px;font-size:13px}
-.xjdf-bar{position:sticky;top:0;z-index:5;display:flex;justify-content:flex-end;margin:-20px -24px 12px;padding:10px 24px;background:#f5f7fb}
+.xjdf-bar{display:flex;justify-content:flex-end;margin-bottom:12px}
 .xjdf-toggle{border:1px solid #e2e8f0;background:#fff;border-radius:8px;padding:6px 14px;font-size:12px;color:#475569;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.05)}
 .xjdf-toggle:hover{border-color:#0f8f62;color:#0f8f62}
 .xjdf-raw{background:#0f172a;color:#d7e2f0;border-radius:10px;padding:14px 16px;font:12px/1.6 Consolas,Monaco,monospace;white-space:pre-wrap;word-break:break-all;margin:0}
