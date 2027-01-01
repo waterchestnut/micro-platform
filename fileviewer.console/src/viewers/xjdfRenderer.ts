@@ -44,7 +44,8 @@ const STYLE = `
 .xjdf-io{color:#475569;font-size:12px;margin-top:4px}
 .xjdf-io em{font-style:normal;color:#94a3b8;margin-right:4px}
 .xjdf-err{background:#fff4ed;border:1px solid #fecdca;border-radius:10px;padding:10px 14px;color:#b42318;margin-bottom:14px;font-size:13px}
-.xjdf-toggle{border:1px solid #e2e8f0;background:#fff;border-radius:8px;padding:4px 12px;font-size:12px;color:#475569;cursor:pointer;float:right}
+.xjdf-bar{position:sticky;top:0;z-index:5;display:flex;justify-content:flex-end;margin:-20px -24px 12px;padding:10px 24px;background:#f5f7fb}
+.xjdf-toggle{border:1px solid #e2e8f0;background:#fff;border-radius:8px;padding:6px 14px;font-size:12px;color:#475569;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.05)}
 .xjdf-toggle:hover{border-color:#0f8f62;color:#0f8f62}
 .xjdf-raw{background:#0f172a;color:#d7e2f0;border-radius:10px;padding:14px 16px;font:12px/1.6 Consolas,Monaco,monospace;white-space:pre-wrap;word-break:break-all;margin:0}
 .xjdf-empty{color:#94a3b8;font-size:13px}
@@ -393,41 +394,50 @@ async function renderXjdfFile(buffer: ArrayBuffer, target: HTMLDivElement) {
   target.append(shell)
 
   const text = new TextDecoder('utf-8').decode(buffer)
+
+  // 顶栏(sticky 右上角) + 结构化/原始 XML 双视图互斥：切源码时结构化整体隐藏，不再同屏混排
+  const bar = el('div', 'xjdf-bar')
+  const btn = el('button', 'xjdf-toggle', '查看原始 XML')
+  bar.append(btn)
+  const structured = el('div', 'xjdf-structured')
+  const raw = el('pre', 'xjdf-raw')
+  raw.textContent = text
+  raw.style.display = 'none' // 初态=结构化：源码块创建即隐藏（setMode 只在切换/降级时接管显隐）
+  let mode: 'structured' | 'raw' = 'structured'
+  const setMode = (m: 'structured' | 'raw') => {
+    mode = m
+    structured.style.display = m === 'raw' ? 'none' : ''
+    raw.style.display = m === 'raw' ? '' : 'none'
+    btn.textContent = m === 'raw' ? '返回结构化视图' : '查看原始 XML'
+  }
+  btn.addEventListener('click', () => setMode(mode === 'raw' ? 'structured' : 'raw'))
+  // 降级提示独立于双视图（源码态也要看得见"为什么降级"）
+  const notice = el('div', 'xjdf-notice')
+  shell.append(bar, notice, structured, raw)
+
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   const parseError = doc.querySelector('parsererror')
   const root = doc.documentElement
 
-  const rawCard = el('div', 'xjdf-card')
-  const btn = el('button', 'xjdf-toggle', '查看原始 XML')
-  let rawShown = false
-  const raw = el('pre', 'xjdf-raw')
-  raw.textContent = text
-  btn.addEventListener('click', () => {
-    rawShown = !rawShown
-    btn.textContent = rawShown ? '返回结构化视图' : '查看原始 XML'
-    rawCard.replaceChildren(btn, ...(rawShown ? [raw] : []))
-  })
-  rawCard.append(btn)
-
   if (parseError || !root) {
-    shell.append(el('div', 'xjdf-err', 'XML 解析失败：' + (parseError?.textContent || '空文档') + '。已降级为源码视图。'))
-    rawShown = true
-    rawCard.replaceChildren(btn, raw)
-    shell.append(rawCard)
+    notice.append(el('div', 'xjdf-err', 'XML 解析失败：' + (parseError?.textContent || '空文档') + '。已降级为源码视图。'))
+    setMode('raw')
   } else {
-    const resourceIndex = new Map<string, Element>()
-    doc.querySelectorAll('Resource').forEach(r => {
-      const id = r.getAttribute('ResourceID') || r.getAttribute('ID')
-      if (id && !resourceIndex.has(id)) resourceIndex.set(id, r)
-    })
     try {
-      if (root.tagName === 'XJDF') renderXjdf(root, shell)
-      else if (root.tagName === 'JDF') renderJdf(root, shell, resourceIndex)
-      else shell.append(el('div', 'xjdf-err', `未识别的根元素 <${root.tagName}>（期望 XJDF 或 JDF）。`))
+      if (root.tagName === 'XJDF') renderXjdf(root, structured)
+      else if (root.tagName === 'JDF') {
+        const resourceIndex = new Map<string, Element>()
+        doc.querySelectorAll('Resource').forEach(r => {
+          const id = r.getAttribute('ResourceID') || r.getAttribute('ID')
+          if (id && !resourceIndex.has(id)) resourceIndex.set(id, r)
+        })
+        renderJdf(root, structured, resourceIndex)
+      } else structured.append(el('div', 'xjdf-err', `未识别的根元素 <${root.tagName}>（期望 XJDF 或 JDF）。`))
     } catch (e) {
-      shell.append(el('div', 'xjdf-err', '结构化渲染异常：' + (e instanceof Error ? e.message : String(e))))
+      structured.append(el('div', 'xjdf-err', '结构化渲染异常：' + (e instanceof Error ? e.message : String(e))))
     }
-    shell.append(rawCard)
+    // 结构化面为空（未知根/异常）时直接进源码视图，不留白屏
+    if (!structured.children.length) setMode('raw')
   }
 
   return {
