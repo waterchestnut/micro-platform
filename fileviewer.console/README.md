@@ -1,6 +1,6 @@
 # fileviewer.console
 
-通用文件在线预览控制台。基于 Vue 3 + Vite + TypeScript，用 `@flyfish-group/file-viewer3` 纯前端渲染，支持 docx/pptx/xlsx/pdf/图片/CAD（dwg/dxf/dwf/dwfx/xps）等常见办公与文档格式。CAD 由 `@file-viewer/renderer-cad`（LibreDWG WASM worker + WebGL）浏览器本地解析，无后端转换依赖；运行时资产（`wasm/cad/<ver>/`）随构建由 `build/copy-viewer-assets` 落位 dist。
+通用文件在线预览控制台。基于 Vue 3 + Vite + TypeScript，用 `@flyfish-group/file-viewer3` 纯前端渲染，支持 docx/pptx/xlsx/pdf/图片/CAD（dwg/dxf/dwf/dwfx/xps）/XJDF/JDF（CIP4 印刷作业票，自研结构化视图）等常见办公与文档格式。CAD 由 `@file-viewer/renderer-cad`（LibreDWG WASM worker + WebGL）浏览器本地解析，无后端转换依赖；运行时资产（`wasm/cad/<ver>/`）随构建由 `build/copy-viewer-assets` 落位 dist。
 
 与 `pdfviewer.console` 的分工：pdfviewer 是带 AI 解读的文献阅读器；fileviewer 是轻量的通用格式预览器（无后端转换依赖）。
 

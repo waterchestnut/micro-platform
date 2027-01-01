@@ -14,6 +14,8 @@ import { textRenderer } from '@file-viewer/renderer-text'
 import { imageRenderer } from '@file-viewer/renderer-image'
 // CAD(dwg/dxf/dwf/dwfx/xps)：LibreDWG WASM worker 纯前端解析,资产由 build/copy-viewer-assets 落位
 import { cadRenderer } from '@file-viewer/renderer-cad'
+// XJDF/JDF(CIP4 印刷作业票)：自研结构化视图(工艺链/资源表/Agent树),src/viewers/xjdfRenderer
+import { xjdfRenderer } from '@/viewers/xjdfRenderer'
 import {useI18n} from '@/i18n'
 
 const { t } = useI18n()
@@ -117,7 +119,7 @@ function handlePptxDownload() {
 }
 
 const options = {
-  renderers: [pdfRenderer, wordRenderer, spreadsheetRenderer, presentationRenderer, textRenderer, imageRenderer, cadRenderer],
+  renderers: [pdfRenderer, wordRenderer, spreadsheetRenderer, presentationRenderer, textRenderer, imageRenderer, cadRenderer, xjdfRenderer],
   toolbar: false,
   watermark: {
     text: 'FoLeaC',
